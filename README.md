@@ -42,7 +42,7 @@ The plugin has only a window half, which runs on this machine. A host half
 would run wherever the panes run, and that can be the remote itself.
 
 - **macOS/Linux: one connection per host.** Each host has one OpenSSH control master
-  (`ssh -M -f -N`) on a socket in `$XDG_RUNTIME_DIR` or `$TMPDIR`. Forwards
+  (`ssh -M -f -N`) on a socket in `$XDG_RUNTIME_DIR`, a per-user `$TMPDIR`, or `~/.cache/tern-ports`. Forwards
   are added and removed with `ssh -O forward` and `ssh -O cancel` on that
   socket, so no ssh process runs per forward. The master stays up across
   windows, plugin reloads and Tern restarts until you disconnect or the link
@@ -66,10 +66,10 @@ would run wherever the panes run, and that can be the remote itself.
     gets no answer, and the plugin remembers which one worked for each host.
 - **Saved state.** The forwards you asked for, the reconnect schedule, and
   since when each forward's remote port has had nothing listening are kept
-  in the plugin's `kv.json`, which every window shares.
+  as small files in the plugin's data directory, shared by every window.
 - **Checks every 10 s.**
   - On macOS/Linux, `ssh -O check` tells whether each master is up.
-  - Local listeners come from `lsof`, or `netstat`/`tasklist` on Windows.
+  - Local listeners come from `ss` or `lsof` on Linux, `lsof` on macOS, or `netstat`/`tasklist` on Windows.
   - A forward whose host is connected but whose port isn't held is added again.
     This happens after a reconnect, or when something cancelled it.
   - A forward whose port another program also holds is marked **Port taken
@@ -139,8 +139,9 @@ carries the same version.
 ## Requirements
 
 - OpenSSH 7.7 or later (for `ssh://` destinations and `-O forward`).
-- On macOS/Linux, `lsof` on this machine, which macOS ships. Without it,
-  forwards are only checked through the master. Windows uses its built-in
-  `netstat`, `tasklist`, and `taskkill` instead.
+- On Linux, `ss` (iproute2) or `lsof` on this machine. On macOS, `lsof`,
+  which macOS ships. Without either, forwards are only checked through the
+  master. Windows uses its built-in `netstat`, `tasklist`, and `taskkill`
+  instead.
 - On the remote, to list its ports: `ss`, `lsof` or `netstat` on Unix, or
   nothing extra on Windows.
