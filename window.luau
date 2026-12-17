@@ -1694,11 +1694,9 @@ tern.on("canvas_action", function(ev: CanvasAction, cx: WindowCx): boolean?
 	return true
 end)
 
-tern.chrome.status(function(_pane: StatusPaneInfo): { StatusSegment }?
-	local list = forwards()
-	if #list == 0 then
-		return nil
-	end
+-- What the status segment and the widget say about `list`: the one
+-- forward's port or how many there are, and how many are down.
+local function summary(list: { Forward }): (string, number)
 	local bad = 0
 	for _, f in list do
 		local st = fwd_state[key_of(f)]
@@ -1710,8 +1708,91 @@ tern.chrome.status(function(_pane: StatusPaneInfo): { StatusSegment }?
 	if bad > 0 then
 		text ..= string.format(" · %d down", bad)
 	end
+	return text, bad
+end
+
+tern.chrome.status(function(_pane: StatusPaneInfo): { StatusSegment }?
+	local list = forwards()
+	if #list == 0 then
+		return nil
+	end
+	local text, bad = summary(list)
 	return { { text = text, icon = "swap", tone = if bad > 0 then "error" else "muted", command = SHOW } }
 end)
+
+-- The widget bar's button (the user places it from palette › Edit widgets…):
+-- it shows the same summary, a click opens the panel, and its card lists the
+-- forwards with Open and Stop. Tern from before the widget bar has no
+-- `tern.chrome.widget`; there the segment is all there is.
+local WIDGET = "ports"
+-- All the rows a card keeps.
+local CARD_ROWS = 32
+-- A forward's dot tone as a card row's tone.
+local CARD_TONE: { [string]: string } = {
+	muted = "muted",
+	success = "ok",
+	pending = "accent",
+	error = "error",
+	warning = "warn",
+}
+
+if tern.chrome.widget then
+	tern.chrome.widget(WIDGET, {
+		name = TITLE,
+		description = "Ports forwarded from ssh hosts to localhost",
+		icon = "swap",
+		render = function(_pane: StatusPaneInfo?): WidgetView?
+			local list = forwards()
+			if #list == 0 then
+				return { text = TITLE, tone = "muted", title = "No ports forwarded", command = SHOW }
+			end
+			local text, bad = summary(list)
+			local idle = idles()
+			local rows: { WidgetCardRow } = {}
+			for _, f in list do
+				if #rows == CARD_ROWS then
+					break
+				end
+				local st = status_of(f, idle)
+				-- The row's id is the forward's key, so a click on its buttons
+				-- names the forward the row was drawn for. Tern leaves a row
+				-- whose id is over 64 characters out: a host name that long
+				-- loses its buttons here.
+				table.insert(rows, {
+					id = key_of(f),
+					-- The port first, the host after it, and no label: a card row
+					-- is about 270px wide with its two buttons, and a host name in
+					-- the label column squeezes the port until that is cut too. A
+					-- host name too long for the row is cut; the tone says how the
+					-- forward is.
+					text = string.format("localhost:%d · %s", f.lport, f.host),
+					tone = CARD_TONE[st.dot],
+					actions = { { id = "open", label = "Open" }, { id = "stop", label = "Stop" } },
+				})
+			end
+			return { text = text, tone = if bad > 0 then "error" else "muted", command = SHOW, card = rows }
+		end,
+	})
+
+	-- The card stays open after a click, so what it shows changes in place.
+	tern.on("widget_action", function(ev: WidgetActionEvent, cx: WindowCx): boolean?
+		if ev.widget ~= WIDGET then
+			return false
+		end
+		local f = find_forward(ev.row)
+		if f then
+			if ev.act == "open" then
+				open_port(cx, f.lport)
+			elseif ev.act == "stop" then
+				stop_forward(ev.row)
+				-- The forward is forgotten already; redraw the card now rather
+				-- than when ssh has answered.
+				tern.chrome.refresh()
+			end
+		end
+		return true
+	end)
+end
 
 ---------------------------------------------------------------------------
 -- Ticking

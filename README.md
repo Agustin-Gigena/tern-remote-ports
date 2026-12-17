@@ -30,8 +30,11 @@ tern plugin link ~/Documents/tern-plugins/ports
 Opening a port follows Tern's "Where web links open" setting (`link_target`):
 `Browser` uses the system's default browser, `Tern` a Tern browser tab.
 
-The status line shows the forwards (`localhost:3000`, `2 ports`, `… · 1 down`);
-clicking it opens the panel.
+The **Ports** widget (add it from palette › **Edit widgets…**) shows the
+forwards (`localhost:3000`, `2 ports`, `… · 1 down`); clicking it opens the
+panel, and resting the pointer on it lists each forward with **Open** and
+**Stop**. With no forwards it reads `Ports`. The same summary is a status
+segment, so the **Plugin segments** widget shows it too.
 
 The local port matches the remote port. Ports below 1024 get 10000 added
 (80 → 10080). A local port already in use moves to the next free one.
