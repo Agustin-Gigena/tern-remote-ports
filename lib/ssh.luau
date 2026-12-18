@@ -249,9 +249,13 @@ end
 -- names the tool used, and parse_scan reads any of them.
 --
 -- POSIX: one sh script, whatever the login shell (bash, zsh, fish…).
+-- BusyBox's lsof (Alpine) ignores its options and lists every open file, so
+-- it is passed over for netstat, which BusyBox has. `netstat -ltnp` names
+-- the programs on Linux; BSD and macOS read `-p` differently and get `-an`.
 local SCAN_POSIX = "if command -v ss >/dev/null 2>&1; then echo @ss; ss -ltnpH; "
-	.. "elif command -v lsof >/dev/null 2>&1; then echo @lsof; lsof -nP -iTCP -sTCP:LISTEN; "
-	.. "else echo @netstat; netstat -an; fi"
+	.. "elif command -v lsof >/dev/null 2>&1 && ! readlink -f \"$(command -v lsof)\" 2>/dev/null | grep -q busybox; "
+	.. "then echo @lsof; lsof -nP -iTCP -sTCP:LISTEN; "
+	.. "else echo @netstat; netstat -ltnp 2>/dev/null || netstat -an; fi"
 -- Windows: OpenSSH's default shell there is cmd or PowerShell; both run
 -- `cmd /c "…"` the same way, and `&` chains inside cmd. tasklist maps the
 -- pids netstat prints to program names.
@@ -263,6 +267,11 @@ function M.scan(host: string, kind: ScanKind): { string }
 	local command = if kind == "windows" then SCAN_WINDOWS else "sh -c " .. shell_quote(SCAN_POSIX)
 	return argv(host, { "-o", "ControlMaster=no", "-o", "BatchMode=yes" }, command)
 end
+
+-- The same scan of this machine, for the host half: no ssh, no login shell.
+M.LOCAL_SCAN = if tern.runtime.os == "windows"
+	then { "cmd", "/c", "echo @win& netstat -ano & tasklist /fo csv /nh" }
+	else { "sh", "-c", SCAN_POSIX }
 
 local SCAN_MARKERS: { [string]: boolean } = { ss = true, lsof = true, netstat = true, win = true }
 
@@ -490,7 +499,8 @@ function M.parse_scan(out: string): { Listener }
 			if not addr then
 				addr, port = split_addr(f[4], "%.")
 			end
-			add(addr, port, nil)
+			-- `-ltnp` ends a row with `<pid>/<program>` (`-` when hidden from us).
+			add(addr, port, string.match(f[7] or "", "^%d+/(.+)$"))
 		end
 	end
 	local list: { Listener } = {}
