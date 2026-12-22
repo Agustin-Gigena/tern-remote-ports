@@ -1,4 +1,4 @@
-# Term Remote Ports
+# Tern Remote Ports
 
 ![Ports topology](https://i.ibb.co/YTRLsNcz/port-stream-topology.png)
 
